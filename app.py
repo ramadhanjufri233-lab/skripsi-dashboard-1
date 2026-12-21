@@ -1,7 +1,7 @@
 import streamlit as st
 import plotly.graph_objects as go
 
-st.set_page_config(page_title="Hasil Hipotesis Webkuliah", page_icon="📊", layout="centered")
+st.set_page_config(page_title="Hasil Hipotesis Webkuliah", page_icon="📊", layout="wide")
 
 # ================= DATA (revisi angka di sini) =================
 NAMA = {"X1": "Kualitas Sistem", "X2": "Kualitas Informasi", "X3": "Kualitas Layanan",
@@ -55,8 +55,8 @@ def jalur(k):
 def diagram(aktif=None):
     """Diagram model. aktif = kode hipotesis yang disorot, None = semua."""
     garis = ["digraph G {", 'rankdir=LR; bgcolor="white"; nodesep=0.5; ranksep=1.1;',
-             'node [shape=box, style="rounded,filled", fillcolor="#eef2fb", color="#3b73d1", fontname="Arial"];',
-             'edge [fontname="Arial", fontsize=11];']
+             'node [shape=box, style="rounded,filled", fillcolor="#eef2fb", color="#3b73d1", fontname="Arial", fontsize=15, margin="0.25,0.15"];',
+             'edge [fontname="Arial", fontsize=14];']
     for v, n in NAMA.items():
         garis.append(f'{v} [label="{n}\\n({v})"];')
     sorot = set()
@@ -113,61 +113,140 @@ def grafik_mediasi(kode):
                       legend=dict(orientation="h", y=-0.4), xaxis_title=f"Pengaruh total = {angka(total)}")
     return fig
 
+
+# ================= PENJELASAN TAMBAHAN =================
+ISTILAH = {
+    "X1": "Seberapa baik Webkuliah bekerja, misalnya mudah dipakai dan lancar.",
+    "X2": "Seberapa lengkap, akurat, tepat waktu, dan relevan informasinya.",
+    "X3": "Seberapa baik dukungan pengelola saat mahasiswa mengalami kendala.",
+    "Z": "Seberapa puas mahasiswa memakai Webkuliah.",
+    "Y": "Seberapa terbantu kegiatan kuliah menurut penilaian mahasiswa sendiri.",
+}
+F2 = {"H1": 0.1124, "H2": 0.0951, "H3": 0.2875, "H4": 0.2353, "H5": 0.0171, "H6": 0.0372, "H7": 0.0251}
+SARAN = {  # ide praktis, bukan hasil uji
+    "X1": "Jaga Webkuliah tetap lancar dan mudah dipakai, terutama saat tenggat tugas.",
+    "X2": "Pastikan materi, jadwal, dan nilai lengkap serta selalu diperbarui.",
+    "X3": "Sediakan bantuan yang cepat dan jelas untuk kendala akses atau unggah tugas.",
+    "Z": "Pantau kepuasan mahasiswa secara berkala, misalnya lewat survei singkat.",
+}
+SINGKAT = {"X1": "Sistem", "X2": "Informasi", "X3": "Layanan", "Z": "Kepuasan", "Y": "Produktivitas"}
+
+def menu(k):
+    if k not in HASIL:
+        return k
+    return f"{'✅' if didukung(k) else '❌'} {k}: " + " → ".join(SINGKAT[v] for v in HASIL[k][0])
+
+def ukuran(f):
+    if f < 0.02: return "Sangat kecil"
+    if f < 0.15: return "Kecil"
+    if f < 0.35: return "Sedang"
+    return "Besar"
+
+def tabel():
+    return [{"Kode": k, "Hubungan": jalur(k), "β": angka(v[1], 4), "t": angka(v[2]),
+             "p-value": teks_p(v[3]).replace("= ", ""), "Rentang 95%": f"{angka(v[4], 4)} s.d. {angka(v[5], 4)}",
+             "Keputusan": "Didukung" if didukung(k) else "Tidak didukung"} for k, v in HASIL.items()]
+
 # ================= TAMPILAN =================
-st.title("📊 Hasil Uji Hipotesis Webkuliah UNAS")
-st.caption(f"PLS-SEM, {N} responden, bootstrapping 5.000 subsampel")
+pilihan = st.sidebar.radio("Pilih halaman", ["Ringkasan"] + list(HASIL) + ["Kamus istilah"], format_func=menu)
+st.sidebar.caption("✅ didukung · ❌ tidak didukung")
 
-with st.expander("Cara membaca grafik (baca ini dulu)"):
-    st.markdown("""
-- **β (koefisien)**: arah dan kekuatan hubungan. Makin jauh di kanan nol, makin kuat hubungan positifnya.
-- **Titik dan garis**: titik adalah hasil perkiraan, garis adalah rentang keyakinan 95%.
-- **Garis merah (nol)**: kalau rentang tidak menyentuh nol, hipotesis **didukung**. Kalau melewati nol, buktinya belum cukup.
-- **p-value**: di bawah 0,05 berarti signifikan.
-- **Warna**: hijau = didukung, abu-abu = tidak didukung.
-""")
-
-pilihan = st.sidebar.radio("Pilih tampilan", ["Ringkasan"] + list(HASIL))
+st.title("Apa yang membuat Webkuliah membantu mahasiswa?")
+st.caption(f"Hasil uji 10 hipotesis · Webkuliah UNAS · {N} responden · PLS-SEM, bootstrapping 5.000 subsampel")
 
 if pilihan == "Ringkasan":
-    jumlah = sum(didukung(k) for k in HASIL)
-    a, b = st.columns(2)
-    a.metric("Didukung", f"{jumlah} dari {len(HASIL)}")
-    b.metric("Tidak didukung", len(HASIL) - jumlah)
-    st.subheader("Peta hubungan (H1–H7)")
+    st.info("**Jawaban singkat:** kualitas sistem, informasi, dan layanan berkaitan dengan produktivitas "
+            "akademik **lewat kepuasan mahasiswa**. Hubungan langsungnya belum terbukti.")
+    a, b, c, d = st.columns(4)
+    a.metric("Hipotesis didukung", "7 dari 10", border=True)
+    b.metric("Faktor terkuat ke kepuasan", "Layanan", border=True)
+    c.metric("Kepuasan dijelaskan model", "58,92%", border=True)
+    d.metric("Produktivitas dijelaskan model", "59,01%", border=True)
+    st.caption("Dua persentase terakhir adalah R²: porsi perbedaan antar mahasiswa yang bisa dijelaskan model. "
+               "Sisanya dipengaruhi hal lain di luar penelitian.")
+    st.subheader("1. Peta hubungan")
+    st.write("Garis hijau tebal berarti terbukti. Garis abu-abu putus-putus berarti belum cukup bukti.")
     st.graphviz_chart(diagram(), width="stretch")
-    st.subheader("Semua hipotesis dalam satu grafik")
+    st.subheader("2. Perbandingan kekuatan")
+    st.write("Makin ke kanan makin kuat. Garis yang menyentuh garis merah berarti belum terbukti.")
     st.plotly_chart(grafik_rentang(list(HASIL)), width="stretch")
-    st.info("Intinya: ketiga kualitas berkaitan dengan produktivitas akademik terutama lewat kepuasan pengguna. "
-            "Hubungan langsungnya belum terbukti.")
+    st.subheader("3. Tabel lengkap")
+    st.dataframe(tabel(), hide_index=True, width="stretch")
+    st.subheader("4. Apa yang sebaiknya diprioritaskan?")
+    st.markdown(f"1. **Layanan.** {SARAN['X3']}\n2. **Sistem.** {SARAN['X1']}\n3. **Informasi.** {SARAN['X2']}")
+    st.caption("Urutan mengikuti besar pengaruh ke kepuasan. Saran praktisnya adalah ide tindak lanjut, bukan hasil uji.")
+
+elif pilihan == "Kamus istilah":
+    st.subheader("Lima hal yang diukur")
+    for v, teks in ISTILAH.items():
+        st.markdown(f"**{NAMA[v]} ({v})**: {teks}")
+    st.subheader("Istilah statistik")
+    st.markdown("""
+- **Hipotesis**: dugaan awal yang diuji dengan data.
+- **β (koefisien)**: kekuatan hubungan. Positif berarti keduanya cenderung naik bersama.
+- **p-value**: peluang mendapat hubungan sekuat ini atau lebih jika sebenarnya tidak ada hubungan. Di bawah 0,05 disebut signifikan.
+- **t-statistic**: seberapa besar hasil dibanding ketidakpastiannya. Di atas 1,96 disebut signifikan.
+- **Rentang 95%**: kisaran nilai yang masuk akal. Jika memuat nol, hubungan belum terbukti.
+- **f²**: seberapa besar sumbangan satu faktor terhadap model.
+- **Mediasi**: hubungan yang berjalan lewat perantara, di sini kepuasan.
+""")
+
 else:
     k = pilihan
-    _, beta, t, p, lo, hi = HASIL[k]
+    path, beta, t, p, lo, hi = HASIL[k]
+    asal, tujuan = NAMA[path[0]], NAMA[path[-1]]
+    mediasi = len(path) == 3
     st.header(f"{k}: {jalur(k)}")
+    tanya = f"Apakah {asal.lower()} berkaitan dengan {tujuan.lower()}"
+    st.markdown(f"**Pertanyaannya:** {tanya}{' lewat kepuasan pengguna' if mediasi else ''}?")
     if didukung(k):
-        st.success("✅ Hipotesis DIDUKUNG")
+        st.success(f"**Ya, terbukti (hipotesis didukung).** {ARTI[k]}")
     else:
-        st.warning("❌ Hipotesis TIDAK DIDUKUNG")
-    st.write(ARTI[k])
+        st.warning(f"**Belum terbukti (hipotesis tidak didukung).** {ARTI[k]}")
 
-    st.subheader("Posisi dalam model")
-    st.graphviz_chart(diagram(k), width="stretch")
+    a, b, c, d = st.columns(4)
+    a.metric("Kekuatan (β)", angka(beta, 4), border=True)
+    b.metric("p-value", teks_p(p).replace("= ", ""), border=True)
+    c.metric("t-statistic", angka(t), border=True)
+    if mediasi:
+        d.metric("Porsi lewat kepuasan", angka(VAF[k], 2) + "%", border=True)
+    else:
+        d.metric("Sumbangan (f²)", ukuran(F2[k]), angka(F2[k], 4), delta_color="off", delta_arrow="off", border=True)
 
-    st.subheader("Hasil uji")
-    a, b, c = st.columns(3)
-    a.metric("Koefisien (β)", angka(beta, 4))
-    b.metric("t-statistic", angka(t))
-    c.metric("p-value", teks_p(p).replace("= ", ""))
-    st.plotly_chart(grafik_rentang([k]), width="stretch")
-    posisi = "seluruhnya di atas nol" if lo > 0 else "melewati nol"
-    st.write(f"Rentang 95% dari {angka(lo)} sampai {angka(hi)}, {posisi}. "
-             f"p-value {teks_p(p)}, {'di bawah' if p < 0.05 else 'di atas'} batas 0,05.")
-
-    if len(HASIL[k][0]) == 3:
-        st.subheader("Langsung vs lewat kepuasan")
-        st.plotly_chart(grafik_mediasi(k), width="stretch")
-        st.write("Jalur lewat kepuasan signifikan, sedangkan jalur langsung tidak. "
-                 "Pola ini disebut *indirect-only mediation*.")
+    satu, dua, tiga = st.tabs(["Penjelasan mudah", "Grafik", "Detail untuk sidang"])
+    with satu:
+        st.markdown("**Arti variabelnya**")
+        for v in path:
+            st.markdown(f"- **{NAMA[v]}**: {ISTILAH[v]}")
+        st.markdown("**Arti angkanya**")
+        if mediasi:
+            st.write(f"Kepuasan berperan sebagai jembatan. Jika {asal.lower()} naik 1 satuan standar, produktivitas "
+                     f"diperkirakan ikut naik {angka(beta, 4)} satuan standar melalui jembatan ini.")
+        else:
+            st.write(f"Jika {asal.lower()} naik 1 satuan standar, {tujuan.lower()} diperkirakan ikut naik "
+                     f"{angka(beta, 4)} satuan standar, dengan faktor lain dalam model dianggap tetap.")
+        if not didukung(k):
+            st.write("Angkanya positif, tetapi ketidakpastiannya besar sehingga nilai nol masih mungkin. "
+                     "Ini bukan bukti bahwa hubungannya pasti tidak ada.")
+        st.markdown("**Saran praktis**")
+        st.write(SARAN[path[0]])
+    with dua:
+        st.markdown("**Posisi dalam model**")
+        st.graphviz_chart(diagram(k), width="stretch")
+        st.markdown("**Perkiraan dan rentang keyakinan 95%**")
+        st.plotly_chart(grafik_rentang([k]), width="stretch")
+        st.caption("Titik = perkiraan, garis = rentang, garis merah = tidak ada hubungan.")
+        if mediasi:
+            st.markdown("**Langsung vs lewat kepuasan**")
+            st.plotly_chart(grafik_mediasi(k), width="stretch")
+    with tiga:
+        st.dataframe([r for r in tabel() if r["Kode"] == k], hide_index=True, width="stretch")
+        st.markdown("**Contoh kalimat penjelasan**")
+        st.write(f"{k} {'didukung' if didukung(k) else 'tidak didukung'} dengan β = {angka(beta, 4)}, "
+                 f"t = {angka(t)}, p {teks_p(p)}, dan rentang 95% dari {angka(lo, 4)} sampai {angka(hi, 4)}.")
+        if mediasi:
+            st.write("Pengaruh tidak langsung signifikan, sedangkan pengaruh langsung tidak (indirect-only mediation).")
 
 st.divider()
-st.caption("Catatan: data diambil satu waktu (cross-sectional), jadi 'pengaruh' dibaca sebagai keterkaitan statistik, "
-           "bukan bukti sebab-akibat. Produktivitas adalah persepsi mahasiswa.")
+st.caption("Data diambil pada satu waktu dengan purposive sampling, jadi hasil ini menunjukkan keterkaitan, "
+           "bukan bukti sebab-akibat. Produktivitas adalah persepsi mahasiswa, bukan nilai atau IPK.")
