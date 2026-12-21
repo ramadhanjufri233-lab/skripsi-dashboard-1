@@ -154,7 +154,7 @@ st.markdown("""<style>
 .hero h1{color:#fff;font-size:2rem;margin:0;padding:0}
 .hero p{color:#e6f4f8;margin:10px 0 0}
 .hero small{color:#bfe3ec;letter-spacing:.12em;font-weight:700}
-[data-testid="stMetric"]{border-top:4px solid #217a9b;border-radius:12px}
+[data-testid="stMetric"]{border-top:3px solid #217a9b;padding-top:8px}
 [data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px}
 </style>""", unsafe_allow_html=True)
 
@@ -168,11 +168,10 @@ st.markdown(f"""<div class="hero"><small>RISET MAHASISWA · UNIVERSITAS NASIONAL
 dan apa yang layak dibenahi lebih dulu.</p></div>""", unsafe_allow_html=True)
 
 if pilihan == "Dashboard":
-    WARNA = ["#f87060", "#ffc857", "#217a9b"]
     tiga = ["Sistem", "Informasi", "Layanan"]
     kiri, kanan = st.columns(2)
     with kiri.container(border=True, height="stretch"):
-        st.subheader("💪 Siapa paling berpengaruh?")
+        st.subheader("💪 Hubungan mana yang paling kuat?")
         kode = [f"H{i}" for i in range(1, 8)]
         fig = go.Figure(go.Bar(
             x=[HASIL[k][1] for k in kode], y=[menu(k)[2:] for k in kode], orientation="h",
@@ -182,17 +181,18 @@ if pilihan == "Dashboard":
                           xaxis=dict(visible=False, range=[0, 0.58]), yaxis=dict(autorange="reversed"))
         st.plotly_chart(fig, width="stretch")
         st.write("**Cara bacanya:** makin panjang batang, makin kuat hubungannya. Hijau sudah terbukti, abu-abu "
-                 "belum. Yang paling kuat: mahasiswa yang puas cenderung merasa lebih produktif (H4).")
+                 "belum. Angka terbesar: mahasiswa yang puas cenderung merasa lebih produktif (H4). Selisih antarbatang belum diuji.")
     with kanan.container(border=True, height="stretch"):
-        st.subheader("🏆 Layanan memimpin")
-        total = [0.2432, 0.2680, 0.3477]  # pengaruh total, Tabel DE/IE/TE
-        fig = go.Figure(go.Pie(labels=tiga, values=total, hole=0.6, marker_colors=WARNA, sort=False,
-                               textinfo="label+percent"))
-        fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, separators=",.")
+        st.subheader("🎯 Seberapa banyak yang terjelaskan?")
+        fig = go.Figure(go.Pie(labels=["Terjelaskan oleh model", "Faktor lain"], values=[59.01, 40.99], hole=0.68,
+                               marker_colors=["#217a9b", "#e3e7ec"], sort=False, textinfo="none"))
+        fig.add_annotation(text="<b>59%</b>", showarrow=False, font_size=38)
+        fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10), separators=",.",
+                          legend=dict(orientation="h", y=-0.05))
         st.plotly_chart(fig, width="stretch")
-        st.write("**Cara bacanya:** dari gabungan pengaruh total ketiga kualitas terhadap produktivitas, bagian "
-                 "terbesar ada pada **layanan**, lalu informasi, lalu sistem. Ini perbandingan antar ketiganya, "
-                 "bukan persentase mahasiswa.")
+        st.write("**Cara bacanya:** sekitar 59% naik-turunnya penilaian produktivitas antar mahasiswa bisa "
+                 "dijelaskan oleh tiga kualitas dan kepuasan. Sisanya karena hal lain. Ini **bukan** berarti "
+                 "59% mahasiswa jadi produktif.")
 
     with st.container(border=True):
         st.subheader("🔗 Kepuasan adalah jembatannya")
@@ -200,16 +200,18 @@ if pilihan == "Dashboard":
         for nama, kode, warna in [("Ke kepuasan", ["H1", "H2", "H3"], "#0f5e66"),
                                   ("Langsung ke produktivitas", ["H5", "H6", "H7"], "#b00020"),
                                   ("Lewat kepuasan ke produktivitas", ["H8", "H9", "H10"], "#3b73d1")]:
-            y = [HASIL[k][1] for k in kode]
-            fig.add_trace(go.Scatter(x=tiga, y=y, name=nama, mode="lines+markers+text",
-                                     line=dict(shape="spline", color=warna, width=3), marker=dict(size=10),
-                                     text=[angka(v, 2) for v in y], textposition="top center"))
-        fig.update_layout(height=360, margin=dict(l=10, r=10, t=10, b=10), separators=",.",
-                          legend=dict(orientation="h", y=-0.15), yaxis=dict(title="β", range=[0, 0.5]))
+            data = [HASIL[k] for k in kode]
+            fig.add_trace(go.Scatter(
+                x=tiga, y=[d[1] for d in data], name=nama, mode="markers", marker=dict(size=13, color=warna),
+                error_y=dict(type="data", symmetric=False, array=[d[5] - d[1] for d in data],
+                             arrayminus=[d[1] - d[4] for d in data], thickness=3, width=8)))
+        fig.add_hline(y=0, line_dash="dash", line_color="#d93025", annotation_text="nol")
+        fig.update_layout(height=380, margin=dict(l=10, r=10, t=10, b=10), separators=",.", scattermode="group",
+                          legend=dict(orientation="h", y=-0.15), yaxis=dict(title="Kekuatan hubungan"))
         st.plotly_chart(fig, width="stretch")
-        st.write("**Cara bacanya:** makin tinggi titik, makin kuat hubungannya. **Layanan** paling tinggi untuk "
-                 "kepuasan dan jalur lewat kepuasan. Garis merah (langsung) belum terbukti di ketiganya. "
-                 "Garis hanya membantu membandingkan, bukan perubahan dari waktu ke waktu.")
+        st.write("**Cara bacanya:** titik adalah perkiraan, garis tegak adalah kisaran yang masuk akal. "
+                 "Kalau garisnya menyentuh garis nol, hubungannya belum terbukti. Itu terjadi pada ketiga "
+                 "jalur **langsung** (merah). Jalur ke kepuasan dan lewat kepuasan semuanya di atas nol.")
 
     kiri, kanan = st.columns(2)
     with kiri.container(border=True, height="stretch"):
@@ -233,8 +235,8 @@ if pilihan == "Dashboard":
         with kolom.container(border=True, height="stretch"):
             st.markdown(f"**{judul}**")
             st.write(SARAN[v])
-    st.info("**Intinya:** Webkuliah yang baik belum cukup kalau mahasiswanya belum puas. Mulai dari layanan "
-            "bantuan, karena kaitannya dengan kepuasan paling kuat.")
+    st.info("**Intinya:** Kualitas Webkuliah berkaitan dengan produktivitas terutama lewat rasa puas mahasiswa. Mulai dari layanan "
+            "bantuan, karena angka kaitannya dengan kepuasan paling besar.")
     with st.expander("Lihat peta hubungan dan tabel lengkap"):
         st.graphviz_chart(diagram(), width="stretch")
         st.dataframe(tabel(), hide_index=True, width="stretch")
