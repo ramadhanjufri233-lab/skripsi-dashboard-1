@@ -148,33 +148,96 @@ def tabel():
              "Keputusan": "Didukung" if didukung(k) else "Tidak didukung"} for k, v in HASIL.items()]
 
 # ================= TAMPILAN =================
-pilihan = st.sidebar.radio("Pilih halaman", ["Ringkasan"] + list(HASIL) + ["Kamus istilah"], format_func=menu)
+st.markdown("""<style>
+.block-container{max-width:1180px;padding-top:3.5rem}
+.hero{background:linear-gradient(120deg,#0f3d5e,#217a9b 60%,#1a9e5c);border-radius:18px;padding:30px 34px;margin-bottom:8px}
+.hero h1{color:#fff;font-size:2rem;margin:0;padding:0}
+.hero p{color:#e6f4f8;margin:10px 0 0}
+.hero small{color:#bfe3ec;letter-spacing:.12em;font-weight:700}
+[data-testid="stMetric"]{border-top:4px solid #217a9b;border-radius:12px}
+[data-testid="stVerticalBlockBorderWrapper"]{border-radius:16px}
+</style>""", unsafe_allow_html=True)
+
+st.sidebar.markdown("### 🎓 Webkuliah Insight")
+pilihan = st.sidebar.radio("Pilih halaman", ["Dashboard"] + list(HASIL) + ["Kamus istilah"], format_func=menu)
 st.sidebar.caption("✅ didukung · ❌ tidak didukung")
 
-st.title("Apa yang membuat Webkuliah membantu mahasiswa?")
-st.caption(f"Hasil uji 10 hipotesis · Webkuliah UNAS · {N} responden · PLS-SEM, bootstrapping 5.000 subsampel")
+st.markdown(f"""<div class="hero"><small>RISET MAHASISWA · UNIVERSITAS NASIONAL</small>
+<h1>Mahasiswa puas, kuliah terasa lebih produktif</h1>
+<p>Cerita di balik data {N} responden pengguna Webkuliah: apa yang sudah terbukti, apa yang belum,
+dan apa yang layak dibenahi lebih dulu.</p></div>""", unsafe_allow_html=True)
 
-if pilihan == "Ringkasan":
-    st.info("**Jawaban singkat:** kualitas sistem, informasi, dan layanan berkaitan dengan produktivitas "
-            "akademik **lewat kepuasan mahasiswa**. Hubungan langsungnya belum terbukti.")
-    a, b, c, d = st.columns(4)
-    a.metric("Hipotesis didukung", "7 dari 10", border=True)
-    b.metric("Faktor terkuat ke kepuasan", "Layanan", border=True)
-    c.metric("Kepuasan dijelaskan model", "58,92%", border=True)
-    d.metric("Produktivitas dijelaskan model", "59,01%", border=True)
-    st.caption("Dua persentase terakhir adalah R²: porsi perbedaan antar mahasiswa yang bisa dijelaskan model. "
-               "Sisanya dipengaruhi hal lain di luar penelitian.")
-    st.subheader("1. Peta hubungan")
-    st.write("Garis hijau tebal berarti terbukti. Garis abu-abu putus-putus berarti belum cukup bukti.")
-    st.graphviz_chart(diagram(), width="stretch")
-    st.subheader("2. Perbandingan kekuatan")
-    st.write("Makin ke kanan makin kuat. Garis yang menyentuh garis merah berarti belum terbukti.")
-    st.plotly_chart(grafik_rentang(list(HASIL)), width="stretch")
-    st.subheader("3. Tabel lengkap")
-    st.dataframe(tabel(), hide_index=True, width="stretch")
-    st.subheader("4. Apa yang sebaiknya diprioritaskan?")
-    st.markdown(f"1. **Layanan.** {SARAN['X3']}\n2. **Sistem.** {SARAN['X1']}\n3. **Informasi.** {SARAN['X2']}")
-    st.caption("Urutan mengikuti besar pengaruh ke kepuasan. Saran praktisnya adalah ide tindak lanjut, bukan hasil uji.")
+if pilihan == "Dashboard":
+    WARNA = ["#f87060", "#ffc857", "#217a9b"]
+    tiga = ["Sistem", "Informasi", "Layanan"]
+    kiri, kanan = st.columns(2)
+    with kiri.container(border=True, height="stretch"):
+        st.subheader("💪 Siapa paling berpengaruh?")
+        kode = [f"H{i}" for i in range(1, 8)]
+        fig = go.Figure(go.Bar(
+            x=[HASIL[k][1] for k in kode], y=[menu(k)[2:] for k in kode], orientation="h",
+            marker_color=[HIJAU if didukung(k) else ABU for k in kode],
+            text=[angka(HASIL[k][1], 2) for k in kode], textposition="outside"))
+        fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10),
+                          xaxis=dict(visible=False, range=[0, 0.58]), yaxis=dict(autorange="reversed"))
+        st.plotly_chart(fig, width="stretch")
+        st.write("**Cara bacanya:** makin panjang batang, makin kuat hubungannya. Hijau sudah terbukti, abu-abu "
+                 "belum. Yang paling kuat: mahasiswa yang puas cenderung merasa lebih produktif (H4).")
+    with kanan.container(border=True, height="stretch"):
+        st.subheader("🏆 Layanan memimpin")
+        total = [0.2432, 0.2680, 0.3477]  # pengaruh total, Tabel DE/IE/TE
+        fig = go.Figure(go.Pie(labels=tiga, values=total, hole=0.6, marker_colors=WARNA, sort=False,
+                               textinfo="label+percent"))
+        fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10), showlegend=False, separators=",.")
+        st.plotly_chart(fig, width="stretch")
+        st.write("**Cara bacanya:** dari gabungan pengaruh total ketiga kualitas terhadap produktivitas, bagian "
+                 "terbesar ada pada **layanan**, lalu informasi, lalu sistem. Ini perbandingan antar ketiganya, "
+                 "bukan persentase mahasiswa.")
+
+    with st.container(border=True):
+        st.subheader("🔗 Kepuasan adalah jembatannya")
+        fig = go.Figure()
+        for nama, kode, warna in [("Ke kepuasan", ["H1", "H2", "H3"], "#0f5e66"),
+                                  ("Langsung ke produktivitas", ["H5", "H6", "H7"], "#b00020"),
+                                  ("Lewat kepuasan ke produktivitas", ["H8", "H9", "H10"], "#3b73d1")]:
+            y = [HASIL[k][1] for k in kode]
+            fig.add_trace(go.Scatter(x=tiga, y=y, name=nama, mode="lines+markers+text",
+                                     line=dict(shape="spline", color=warna, width=3), marker=dict(size=10),
+                                     text=[angka(v, 2) for v in y], textposition="top center"))
+        fig.update_layout(height=360, margin=dict(l=10, r=10, t=10, b=10), separators=",.",
+                          legend=dict(orientation="h", y=-0.15), yaxis=dict(title="β", range=[0, 0.5]))
+        st.plotly_chart(fig, width="stretch")
+        st.write("**Cara bacanya:** makin tinggi titik, makin kuat hubungannya. **Layanan** paling tinggi untuk "
+                 "kepuasan dan jalur lewat kepuasan. Garis merah (langsung) belum terbukti di ketiganya. "
+                 "Garis hanya membantu membandingkan, bukan perubahan dari waktu ke waktu.")
+
+    kiri, kanan = st.columns(2)
+    with kiri.container(border=True, height="stretch"):
+        st.subheader("✅ Rapor 10 hipotesis")
+        a, b = st.columns(2)
+        a.metric("Terbukti", "7")
+        b.metric("Belum terbukti", "3")
+        st.write("Yang belum terbukti adalah H5, H6, dan H7, yaitu hubungan **langsung** ke produktivitas. "
+                 "Artinya buktinya belum cukup, bukan berarti pasti tidak ada hubungan.")
+    with kanan.container(border=True, height="stretch"):
+        st.subheader("🔍 Di balik angka")
+        a, b, c = st.columns(3)
+        a.metric("Responden", N)
+        b.metric("R² kepuasan", "58,92%")
+        c.metric("R² produktivitas", "59,01%")
+        st.write("R² adalah porsi perbedaan antar mahasiswa yang bisa dijelaskan model. Sisanya dipengaruhi "
+                 "hal lain di luar penelitian.")
+
+    st.subheader("🚀 Langkah berikutnya")
+    for kolom, judul, v in zip(st.columns(3), ["1 · Cepat tanggap", "2 · Andal", "3 · Selalu terbarui"], ["X3", "X1", "X2"]):
+        with kolom.container(border=True, height="stretch"):
+            st.markdown(f"**{judul}**")
+            st.write(SARAN[v])
+    st.info("**Intinya:** Webkuliah yang baik belum cukup kalau mahasiswanya belum puas. Mulai dari layanan "
+            "bantuan, karena kaitannya dengan kepuasan paling kuat.")
+    with st.expander("Lihat peta hubungan dan tabel lengkap"):
+        st.graphviz_chart(diagram(), width="stretch")
+        st.dataframe(tabel(), hide_index=True, width="stretch")
 
 elif pilihan == "Kamus istilah":
     st.subheader("Lima hal yang diukur")
@@ -213,7 +276,7 @@ else:
     else:
         d.metric("Sumbangan (f²)", ukuran(F2[k]), angka(F2[k], 4), delta_color="off", delta_arrow="off", border=True)
 
-    satu, dua, tiga = st.tabs(["Penjelasan mudah", "Grafik", "Detail untuk sidang"])
+    satu, dua, tiga = st.tabs(["💡 Penjelasan mudah", "📈 Grafik", "🎤 Siap sidang"])
     with satu:
         st.markdown("**Arti variabelnya**")
         for v in path:
