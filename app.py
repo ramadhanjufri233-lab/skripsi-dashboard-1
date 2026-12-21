@@ -2,6 +2,7 @@
 import streamlit as st
 import plotly.graph_objects as go
 from html import escape
+from pathlib import Path
 
 st.set_page_config(page_title="Webkuliah Insight", page_icon="🎓", layout="wide")
 
@@ -15,13 +16,16 @@ NAMA_PENDEK = {"X1": "Sistem", "X2": "Informasi", "X3": "Layanan",
 WARNA = {"X1": "#4F5BD5", "X2": "#3CC3DC", "X3": "#FBA847", "Z": "#8B7FE0", "Y": "#E86AA6"}
 
 N = 150
+GAMBAR_41 = Path(__file__).parent / "assets" / "gambar_4_1_diagram_jalur.png"
 ALAT = "SmartPLS 4.1.2.1"
 BOOTSTRAP = "5.000"
 
-# R² dari SmartPLS (mis. 0.512). Kosongkan (None) bila belum ada; kartunya tidak ditampilkan.
-R2 = {"Z": None, "Y": None}
+# R² (Tabel 4.16 skripsi). Isi None bila tidak mau ditampilkan.
+R2 = {"Z": 0.5892, "Y": 0.5901}
 
-VAF = {"H8": 54.08, "H9": 42.56, "H10": 59.13}  # persen, sesuai skripsi
+VAF = {"H8": 54.08, "H9": 42.56, "H10": 59.13}  # persen, Tabel 4.22 skripsi
+# Pengaruh total (TE) dari Tabel 4.22 skripsi (dihitung dari angka SmartPLS yang tidak dibulatkan)
+TE = {"X1": 0.2432, "X2": 0.2680, "X3": 0.3477}
 
 # kode: (jalur, beta, t, p, batas bawah CI, batas atas CI)
 HASIL = {
@@ -68,7 +72,9 @@ GLOSARIUM = {
     "Bootstrapping": "Cara menguji dengan mengacak ulang data responden ribuan kali (di sini 5.000 kali) untuk melihat kestabilan hasil.",
     "Pengaruh langsung dan tidak langsung": "Langsung: dari satu variabel ke variabel lain tanpa perantara. Tidak langsung: lewat perantara, di sini kepuasan.",
     "Mediasi": "Peran variabel perantara (mediator) yang menjelaskan bagaimana A berkaitan dengan B, misalnya kualitas, lalu kepuasan, lalu produktivitas.",
-    "Mediasi penuh (indirect-only)": "Hubungan hanya terbukti lewat perantara. Jalur langsungnya tidak terbukti.",
+    "Indirect-only mediation": "Pengaruh hanya terbukti lewat perantara, sedangkan jalur langsungnya tidak signifikan. Jenis ini ditentukan dari signifikansi, bukan dari besar VAF.",
+    "Common method bias (CMB)": "Risiko jawaban responden seragam karena cara pengukurannya sama (satu kuesioner, satu waktu), bukan karena hubungan antar variabel yang sebenarnya.",
+    "Full collinearity VIF": "Uji untuk memeriksa potensi bias metode umum. Nilai di bawah 3,3 berarti tidak ada indikasi kuat bias tersebut.",
     "VAF": "Persentase pengaruh total yang berjalan lewat perantara. Makin besar, makin penting peran perantara.",
     "R²": "Persentase variasi sebuah variabel yang bisa dijelaskan oleh variabel lain di dalam model.",
     "Cross-sectional": "Data diambil satu kali saja, sehingga hanya menunjukkan keterkaitan, bukan sebab-akibat.",
@@ -118,7 +124,7 @@ def jalur_pendek(k):
 def jenis_mediasi(x):
     ind, lang = signifikan(LEWAT_Z[x]), signifikan(LANGSUNG[x])
     if ind and not lang:
-        return "mediasi penuh (indirect-only)"
+        return "indirect-only mediation"
     if ind and lang:
         return "mediasi parsial"
     return "tidak ada mediasi"
@@ -156,34 +162,73 @@ def pindah(halaman):
 # =====================================================================
 # DIAGRAM & GRAFIK
 # =====================================================================
-def diagram(aktif=None, kompak=False):
-    """Diagram model. aktif = kode hipotesis yang disorot, None = semua."""
-    fs, sep = (10, "nodesep=0.3; ranksep=0.6;") if kompak else (12, "nodesep=0.5; ranksep=1.1;")
-    garis = ["digraph G {", f'rankdir=LR; bgcolor="transparent"; {sep}',
-             f'node [shape=box, style="rounded,filled", fillcolor="#EEF0FD", color="{INDIGO}", '
-             f'fontname="Arial", fontsize={fs}, fontcolor="{NAVY}"];',
-             f'edge [fontname="Arial", fontsize={fs}];']
-    for v, n in NAMA.items():
-        garis.append(f'{v} [label="{n}\\n({v})"];')
+# Kerangka konseptual: meniru Gambar 2.2 skripsi (kanvas 100 x 65).
+KOTAK = {  # kode: (x tengah, y tengah, lebar, tinggi, peran variabel)
+    "X1": (13, 50, 22, 11, "Variabel Independen"),
+    "X2": (13, 30, 22, 11, "Variabel Independen"),
+    "X3": (13, 10, 22, 11, "Variabel Independen"),
+    "Z": (50, 30, 22, 14, "Variabel Mediasi"),
+    "Y": (87, 30, 22, 14, "Variabel Dependen"),
+}
+# kode hipotesis: (dari, ke, titik jalur, posisi label, tulisan label seperti di Gambar 2.2)
+GARIS = {
+    "H1": ("X1", "Z", [(24, 50), (37, 50), (37, 34), (39, 34)], (37, 42), "H1 (H8)"),
+    "H2": ("X2", "Z", [(24, 30), (39, 30)], (31.5, 30), "H2 (H9)"),
+    "H3": ("X3", "Z", [(24, 10), (37, 10), (37, 26), (39, 26)], (37, 15), "H3 (H10)"),
+    "H4": ("Z", "Y", [(61, 30), (76, 30)], (68.5, 30), "H4 (H8–H10)"),
+    "H5": ("X1", "Y", [(13, 55.5), (13, 60), (87, 60), (87, 37)], (50, 60), "H5 (Langsung)"),
+    "H6": ("X2", "Y", [(13, 24.5), (13, 19.5), (70, 19.5), (70, 26), (76, 26)], (45, 19.5), "H6 (Langsung)"),
+    "H7": ("X3", "Y", [(13, 4.5), (13, 1), (87, 1), (87, 23)], (50, 1), "H7 (Langsung)"),
+}
+
+
+def diagram_model(aktif=None, kompak=False):
+    """Kerangka konseptual penelitian. aktif = kode hipotesis yang disorot, None = semua."""
+    fs_kotak, fs_label = (9.5, 9) if kompak else (12, 11)
     sorot = set()
     if aktif:
         p = HASIL[aktif][0]
         sorot = set(zip(p, p[1:]))
-    for k in list(HASIL)[:7]:
-        a, c = HASIL[k][0]
-        ok = didukung(k)
-        warna = HIJAU if ok else ABU
-        tebal, label = 2, k
-        if aktif:
-            if (a, c) in sorot:
-                tebal = 4
-                warna = HIJAU if didukung(aktif) else ABU
-            else:
-                warna, label = "#E3E5EC", ""
-        garis.append(f'{a} -> {c} [label="{label}", color="{warna}", penwidth={tebal}, '
-                     f'style="{"solid" if ok else "dashed"}"];')
-    garis.append("}")
-    return "\n".join(garis)
+    fig = go.Figure()
+    shapes, anns = [], []
+    for kode, (dari, ke, titik, (lx, ly), teks) in GARIS.items():
+        ok = didukung(kode)
+        redup = bool(aktif) and (dari, ke) not in sorot
+        warna = "#E3E5EC" if redup else (HIJAU if ok else ABU)
+        lw = 2 if redup else (4 if aktif else 2.5)
+        fig.add_trace(go.Scatter(x=[t[0] for t in titik], y=[t[1] for t in titik], mode="lines",
+                                 line=dict(color=warna, width=lw, dash="solid" if ok else "dash"),
+                                 hoverinfo="skip", showlegend=False))
+        (xa, ya), (xb, yb) = titik[-2], titik[-1]
+        dx = (xb > xa) - (xb < xa)
+        dy = (yb > ya) - (yb < ya)
+        anns.append(dict(x=xb, y=yb, ax=xb - 1.6 * dx, ay=yb - 1.6 * dy, xref="x", yref="y", axref="x", ayref="y",
+                         showarrow=True, arrowhead=2, arrowsize=0.75 if kompak else 1.1, arrowwidth=lw,
+                         arrowcolor=warna, text=""))
+        b = koef(kode)
+        isi = (f"<b>{kode}</b>" if kompak
+               else f"<b>{teks}</b><br>β {angka(b, 2)} {'✓' if ok else '✕'}")
+        anns.append(dict(x=lx, y=ly, xref="x", yref="y", text=isi, showarrow=False, bgcolor="white",
+                         borderpad=2, font=dict(size=fs_label, color="#C4C8D6" if redup else NAVY)))
+        fig.add_trace(go.Scatter(
+            x=[lx], y=[ly], mode="markers", marker=dict(size=28, opacity=0), showlegend=False,
+            hovertemplate=(f"<b>{kode}: {jalur(kode)}</b><br>β = {angka(b, 4)}<br>t = {angka(HASIL[kode][2])}"
+                           f"<br>p {teks_p(HASIL[kode][3])}<br>{'Terdukung' if ok else 'Tidak didukung'}<extra></extra>")))
+    for v, (cx, cy, w, h, peran) in KOTAK.items():
+        shapes.append(dict(type="rect", x0=cx - w / 2, x1=cx + w / 2, y0=cy - h / 2, y1=cy + h / 2,
+                           line=dict(color=WARNA[v], width=2 if kompak else 2.5), fillcolor="white", layer="below"))
+        if kompak:
+            teks = f"<b>{NAMA_PENDEK[v]}</b><br>({v})"
+        else:
+            teks = f"<b>{NAMA[v]}</b><br><b>({v})</b><br><i>({peran})</i>"
+            if R2.get(v) is not None:
+                teks += f'<br><span style="color:{INDIGO}">R² = {angka(R2[v], 3)}</span>'
+        anns.append(dict(x=cx, y=cy, xref="x", yref="y", text=teks, showarrow=False,
+                         font=dict(size=fs_kotak, color=NAVY)))
+    fig.update_layout(shapes=shapes, annotations=anns, showlegend=False,
+                      xaxis=dict(visible=False, range=[0, 100], fixedrange=True),
+                      yaxis=dict(visible=False, range=[-2, 63], fixedrange=True))
+    return tata_dasar(fig, 270 if kompak else 470)
 
 
 def tata_dasar(fig, tinggi):
@@ -294,7 +339,7 @@ def grafik_mediasi(kode, tinggi=200):
             hovertemplate=f"{nama}<br>β = {angka(v, 4)}<br>porsi {angka(persen, 2)}%<extra></extra>"))
     fig.update_layout(barmode="stack",
                       legend=dict(orientation="h", y=-0.45, x=0, font=dict(size=12)),
-                      xaxis=dict(title=f"Pengaruh total = {angka(de + ie)}", showgrid=False, zeroline=False),
+                      xaxis=dict(title=f"Pengaruh total = {angka(TE[x], 4)}", showgrid=False, zeroline=False),
                       yaxis=dict(visible=False))
     tata_dasar(fig, tinggi)
     fig.update_layout(margin=dict(l=10, r=10, t=10, b=70))
@@ -410,7 +455,7 @@ def page_ringkasan():
     langsung_kuat = [k for k in HASIL if len(HASIL[k][0]) == 2 and didukung(k)]
     kuat = max(langsung_kuat, key=koef) if langsung_kuat else None
     top_kz = max(X, key=lambda x: koef(KE_Z[x]))
-    penuh = all(jenis_mediasi(x).startswith("mediasi penuh") for x in X)
+    penuh = all(jenis_mediasi(x) == "indirect-only mediation" for x in X)
     ind = {x: koef(LEWAT_Z[x]) for x in X if didukung(LEWAT_Z[x])}
     total_ind = sum(ind.values())
 
@@ -493,7 +538,7 @@ def page_ringkasan():
                 kartu_judul("Peta model", "Alur hubungan lima variabel")
             with b:
                 st.button("Lihat detail", key="go_peta", on_click=pindah, args=("peta",))
-            st.graphviz_chart(diagram(kompak=True), width="stretch")
+            tampil_grafik(diagram_model(kompak=True), "g_peta_mini")
             if any(v is not None for v in R2.values()):
                 ukuran = "".join(f'<div><b>{angka(v, 2)}</b>R² {NAMA_PENDEK[k]}</div>'
                                  for k, v in R2.items() if v is not None)
@@ -522,12 +567,26 @@ def page_peta():
     html('<div class="page-title">Peta Model</div>')
     jumlah = sum(didukung(k) for k in HASIL)
     tidak = [k for k in HASIL if not didukung(k)]
+    penuh = all(jenis_mediasi(x) == "indirect-only mediation" for x in X)
     with st.container(key="card_peta_besar"):
-        kartu_judul("Model penelitian (DeLone & McLean)", "Kualitas sistem, informasi, layanan → kepuasan → produktivitas akademik")
-        st.graphviz_chart(diagram(), width="stretch")
-        blok("Gambar model penelitian: tiga aspek kualitas Webkuliah, kepuasan pengguna sebagai perantara, dan produktivitas akademik.",
-             "Panah hijau tebal berarti hubungan terbukti, panah abu putus-putus berarti belum terbukti. Kode H1–H7 menandai tiap jalur langsung.",
-             "Kualitas Webkuliah berkaitan dengan kepuasan, dan kepuasan berkaitan dengan produktivitas. H8–H10 adalah jalur lewat kepuasan.")
+        tab1, tab2 = st.tabs(["Kerangka konseptual (Gambar 2.2)", "Hasil estimasi SmartPLS (Gambar 4.1)"])
+        with tab1:
+            kartu_judul("Kerangka konseptual penelitian",
+                        "Kualitas sistem, informasi, layanan, lalu kepuasan, lalu produktivitas akademik")
+            tampil_grafik(diagram_model(), "g_peta_besar")
+            blok("Kerangka konseptual penelitian: tiga aspek kualitas Webkuliah, kepuasan pengguna sebagai perantara, dan produktivitas akademik.",
+                 "Garis lurus adalah jalur lewat kepuasan, garis putus-putus adalah jalur langsung. Kode dalam kurung (H8–H10) adalah hipotesis jalur tidak langsung. Warna hijau berarti terbukti, abu berarti belum, dan ✓ atau ✕ menunjukkan keputusannya.",
+                 "Kualitas Webkuliah berkaitan dengan kepuasan, dan kepuasan berkaitan dengan produktivitas. Jalur langsung dari kualitas ke produktivitas belum terbukti." if penuh else
+                 "Kualitas Webkuliah berkaitan dengan kepuasan, dan kepuasan berkaitan dengan produktivitas.")
+        with tab2:
+            kartu_judul("Diagram jalur hasil estimasi PLS-SEM", f"Gambar 4.1 skripsi, n = {N}")
+            if GAMBAR_41.exists():
+                st.image(str(GAMBAR_41), width="stretch")
+            else:
+                st.info("Gambar belum ada. Simpan gambar diagram jalur dari SmartPLS ke assets/gambar_4_1_diagram_jalur.png.")
+            blok("Hasil perhitungan SmartPLS pada data utama: tiap indikator, tiap variabel, dan jalur antar variabel.",
+                 "Angka pada panah dari lingkaran ke kotak kuning adalah outer loading. Angka pada panah antar lingkaran adalah koefisien jalur. Angka di dalam lingkaran adalah R².",
+                 "Semua koefisien jalur bernilai positif. Kepuasan dan produktivitas masing-masing dijelaskan model sekitar 59 persen.")
     with st.container(key="card_tabel"):
         kartu_judul("Hasil uji kesepuluh hipotesis", f"{N} responden, bootstrapping {BOOTSTRAP} subsampel")
         tabel_hipotesis()
@@ -568,7 +627,7 @@ def page_uji():
     with kanan:
         with st.container(key="card_posisi"):
             kartu_judul("Posisi dalam model", "Jalur yang diuji ditebalkan")
-            st.graphviz_chart(diagram(k, kompak=True), width="stretch")
+            tampil_grafik(diagram_model(k, kompak=True), f"g_posisi_{k}")
             blok("Peta model dengan jalur hipotesis ini ditebalkan.",
                  "Panah tebal adalah jalur yang sedang diuji. Panah pudar adalah jalur lain.",
                  f"Hipotesis ini menguji hubungan {jalur_pendek(k).lower()}.")
@@ -604,17 +663,17 @@ def page_mediasi():
             baris += (f'<tr><td><b>{NAMA[x]}</b></td>'
                       f'<td>{angka(koef(lang), 4)}</td><td>{p_txt(HASIL[lang][3])}</td>'
                       f'<td>{angka(koef(ind), 4)}</td><td>{p_txt(HASIL[ind][3])}</td>'
-                      f'<td>{angka(koef(lang) + koef(ind), 4)}</td><td>{angka(VAF[ind], 2)}%</td>'
+                      f'<td>{angka(TE[x], 4)}</td><td>{angka(VAF[ind], 2)}%</td>'
                       f'<td>{jenis_mediasi(x)}</td></tr>')
         html('<div class="tabel"><table class="tbl"><thead><tr><th>Aspek</th><th>β langsung</th><th>p langsung</th>'
              '<th>β tidak langsung</th><th>p tidak langsung</th><th>Total</th><th>VAF</th><th>Jenis</th></tr></thead>'
              f'<tbody>{baris}</tbody></table></div>')
-        semua_penuh = all(jenis_mediasi(x).startswith("mediasi penuh") for x in X)
+        semua_penuh = all(jenis_mediasi(x) == "indirect-only mediation" for x in X)
         arti = ("Untuk ketiga aspek, pengaruh ke produktivitas terbukti hanya lewat kepuasan, bukan langsung. "
                 "Kepuasan adalah jembatan utama antara kualitas Webkuliah dan produktivitas.") if semua_penuh else \
                "Peran kepuasan berbeda antar aspek. Lihat kolom Jenis untuk tiap aspek."
         blok("Rincian pengaruh langsung dan pengaruh lewat kepuasan untuk tiap aspek kualitas Webkuliah.",
-             f"Bandingkan kolom p langsung dan p tidak langsung. Jika hanya yang tidak langsung di bawah 0,05, polanya disebut {tip('mediasi penuh', 'Mediasi penuh (indirect-only)')}.",
+             f"Bandingkan kolom p langsung dan p tidak langsung. Jika hanya yang tidak langsung di bawah 0,05, polanya disebut {tip('indirect-only mediation', 'Indirect-only mediation')}.",
              arti)
 
 
@@ -637,10 +696,11 @@ def page_metode():
                  'kualitas sistem, informasi, dan layanan, kepuasan pengguna (perantara), produktivitas akademik.</div>'
                  f'<div class="fakta"><b>Metode:</b> kuantitatif, {tip("PLS-SEM", "PLS-SEM")} dengan {ALAT}, '
                  f'{tip("bootstrapping", "Bootstrapping")} {BOOTSTRAP} subsampel.</div>'
-                 f'<div class="fakta"><b>Responden:</b> {N} mahasiswa aktif S1 UNAS, '
-                 f'{tip("purposive sampling", "Purposive sampling")}; kuesioner skala Likert 1–5 lewat Google Form.</div>'
-                 '<div class="fakta"><b>Data uji coba:</b> 40 responden pilot digabung ke data utama atas izin dosen pembimbing; '
-                 'tidak ada butir kuesioner yang dihapus.</div>'
+                 f'<div class="fakta"><b>Responden:</b> {N} mahasiswa S1 UNAS yang sudah memakai Webkuliah minimal satu semester '
+                 f'dan pernah mengumpulkan tugas lewat platform, dipilih dengan {tip("purposive sampling", "Purposive sampling")}. '
+                 'Kuesioner tertutup skala Likert 1–5 dengan 26 pernyataan.</div>'
+                 '<div class="fakta"><b>Data uji coba:</b> 40 responden pilot menjadi bagian dari 150 responden akhir (40 pilot + 110 tambahan) '
+                 'karena instrumen tidak berubah dan atas persetujuan dosen pembimbing. Tidak ada indikator yang dihapus.</div>'
                  '<div class="fakta"><b>Keputusan hipotesis:</b> didukung bila β positif, p-value di bawah 0,05, '
                  'dan rentang keyakinan 95% tidak menyentuh nol.</div>')
     with kanan:
@@ -649,8 +709,13 @@ def page_metode():
             html(f'<div class="fakta"><b>Keterkaitan, bukan sebab-akibat.</b> Data diambil satu waktu ({tip("cross-sectional", "Cross-sectional")}), '
                  'jadi hasil dibaca sebagai keterkaitan statistik.</div>'
                  '<div class="fakta"><b>Berdasarkan persepsi.</b> Produktivitas dan kepuasan diukur lewat penilaian mahasiswa sendiri.</div>'
-                 '<div class="fakta"><b>Satu universitas.</b> Responden berasal dari UNAS, sehingga generalisasi ke kampus lain perlu hati-hati.</div>'
-                 '<div class="fakta"><b>Potensi bias metode umum</b> (common method bias) karena semua data dari satu kuesioner yang diisi satu orang.</div>'
+                 '<div class="fakta"><b>Tidak untuk digeneralisasi.</b> Responden dipilih dengan purposive sampling dan sebarannya tidak merata antarfakultas, '
+                 'jadi hasil menggambarkan responden yang diteliti, bukan seluruh mahasiswa UNAS atau kampus lain.</div>'
+                 f'<div class="fakta"><b>Bias metode umum sudah diperiksa.</b> Uji {tip("full collinearity", "Full collinearity VIF")} memberi VIF 1,431–2,703 '
+                 '(di bawah 3,3), sehingga tidak ada indikasi kuat bahwa bias ini menjadi ancaman serius. Namun data tetap dari satu sumber, '
+                 'satu instrumen, dan satu periode, jadi bias pengukuran tidak bisa dikatakan nol.</div>'
+                 '<div class="fakta"><b>Data uji coba tidak independen.</b> Karena 40 responden pilot ada di sampel akhir, '
+                 'perbandingan kedua kelompok bukan uji invariansi pengukuran.</div>'
                  '<div class="fakta"><b>Perbedaan antar koefisien tidak diuji.</b> Peringkat jalur adalah gambaran, bukan klaim bahwa satu jalur '
                  'berbeda nyata dari yang lain.</div>')
 
